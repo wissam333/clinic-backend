@@ -19,6 +19,277 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
+// ── Clinic Supabase DDL (run manually or via seed endpoint) ───────────────
+const CLINIC_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS patients (
+  id                 TEXT    PRIMARY KEY,
+  name               TEXT    NOT NULL,
+  phone              TEXT,
+  sex                TEXT,
+  age                INTEGER,
+  date_of_birth      TEXT,
+  medical_history    TEXT,
+  surgical_history   TEXT,
+  chronic_meds       TEXT,
+  address            TEXT,
+  notes              TEXT,
+  total_visits       INTEGER DEFAULT 0,
+  first_visit        TEXT,
+  last_visit         TEXT,
+  family_group       TEXT,
+  version            INTEGER NOT NULL DEFAULT 1,
+  created_at         TEXT    DEFAULT (now()),
+  updated_at         TEXT    DEFAULT (now()),
+  _deleted           INTEGER DEFAULT 0,
+  synced_at          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS visits (
+  id                 TEXT    PRIMARY KEY,
+  patient_id         TEXT    NOT NULL,
+  appointment_id     TEXT,
+  visit_date         TEXT    DEFAULT (now()),
+  chief_complaint    TEXT,
+  clinical_exam      TEXT,
+  differential_diags TEXT,
+  diagnosis          TEXT,
+  treatment_plan     TEXT,
+  session_number     INTEGER,
+  total_sessions     INTEGER,
+  status             TEXT    NOT NULL DEFAULT 'active',
+  notes              TEXT,
+  created_by         TEXT,
+  version            INTEGER NOT NULL DEFAULT 1,
+  created_at         TEXT    DEFAULT (now()),
+  updated_at         TEXT    DEFAULT (now()),
+  _deleted           INTEGER DEFAULT 0,
+  synced_at          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS visit_images (
+  id          TEXT    PRIMARY KEY,
+  visit_id    TEXT    NOT NULL,
+  image_url   TEXT    NOT NULL,
+  caption     TEXT,
+  type        TEXT    DEFAULT 'photo',
+  created_at  TEXT    DEFAULT (now()),
+  version     INTEGER NOT NULL DEFAULT 1,
+  _deleted    INTEGER DEFAULT 0,
+  synced_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS prescriptions (
+  id              TEXT    PRIMARY KEY,
+  visit_id        TEXT    NOT NULL,
+  medication_name TEXT    NOT NULL,
+  dosage          TEXT,
+  frequency       TEXT,
+  duration        TEXT,
+  notes           TEXT,
+  version         INTEGER NOT NULL DEFAULT 1,
+  created_at      TEXT    DEFAULT (now()),
+  updated_at      TEXT    DEFAULT (now()),
+  _deleted        INTEGER DEFAULT 0,
+  synced_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS procedures (
+  id              TEXT    PRIMARY KEY,
+  visit_id        TEXT    NOT NULL,
+  procedure_name  TEXT    NOT NULL,
+  body_area       TEXT,
+  notes           TEXT,
+  fee             REAL    DEFAULT 0,
+  version         INTEGER NOT NULL DEFAULT 1,
+  created_at      TEXT    DEFAULT (now()),
+  updated_at      TEXT    DEFAULT (now()),
+  _deleted        INTEGER DEFAULT 0,
+  synced_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS procedure_consumables (
+  id              TEXT    PRIMARY KEY,
+  visit_id        TEXT    NOT NULL,
+  procedure_name  TEXT    NOT NULL,
+  inventory_id    TEXT    NOT NULL,
+  quantity_used   REAL    NOT NULL,
+  notes           TEXT,
+  created_at      TEXT    DEFAULT (now()),
+  version         INTEGER NOT NULL DEFAULT 1,
+  _deleted        INTEGER DEFAULT 0,
+  synced_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS lab_results (
+  id          TEXT    PRIMARY KEY,
+  visit_id    TEXT    NOT NULL,
+  patient_id  TEXT    NOT NULL,
+  test_name   TEXT    NOT NULL,
+  test_date   TEXT,
+  result      TEXT,
+  notes       TEXT,
+  image_url   TEXT,
+  status      TEXT    DEFAULT 'ordered',
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT    DEFAULT (now()),
+  updated_at  TEXT    DEFAULT (now()),
+  _deleted    INTEGER DEFAULT 0,
+  synced_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS referrals (
+  id            TEXT    PRIMARY KEY,
+  visit_id      TEXT    NOT NULL,
+  patient_id    TEXT    NOT NULL,
+  referred_to   TEXT    NOT NULL,
+  reason        TEXT,
+  notes         TEXT,
+  referral_date TEXT    DEFAULT (now()),
+  status        TEXT    DEFAULT 'sent',
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT    DEFAULT (now()),
+  updated_at    TEXT    DEFAULT (now()),
+  _deleted      INTEGER DEFAULT 0,
+  synced_at     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS appointments (
+  id               TEXT    PRIMARY KEY,
+  patient_id       TEXT    NOT NULL,
+  appointment_date TEXT    NOT NULL,
+  status           TEXT    NOT NULL DEFAULT 'scheduled',
+  type             TEXT    DEFAULT 'regular',
+  notes            TEXT,
+  created_by       TEXT,
+  version          INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT    DEFAULT (now()),
+  updated_at       TEXT    DEFAULT (now()),
+  _deleted         INTEGER DEFAULT 0,
+  synced_at        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS billing (
+  id          TEXT    PRIMARY KEY,
+  visit_id    TEXT    NOT NULL,
+  patient_id  TEXT    NOT NULL,
+  total_fees  REAL    NOT NULL DEFAULT 0,
+  paid_amount REAL    DEFAULT 0,
+  status      TEXT    NOT NULL DEFAULT 'pending',
+  paid_at     TEXT,
+  notes       TEXT,
+  created_by  TEXT,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT    DEFAULT (now()),
+  updated_at  TEXT    DEFAULT (now()),
+  _deleted    INTEGER DEFAULT 0,
+  synced_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS billing_items (
+  id           TEXT    PRIMARY KEY,
+  billing_id   TEXT    NOT NULL,
+  item_type    TEXT    NOT NULL,
+  description  TEXT    NOT NULL,
+  amount       REAL    NOT NULL,
+  reference_id TEXT,
+  version      INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT    DEFAULT (now()),
+  _deleted     INTEGER DEFAULT 0,
+  synced_at    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS inventory (
+  id                  TEXT    PRIMARY KEY,
+  name                TEXT    NOT NULL,
+  category            TEXT,
+  quantity            REAL    NOT NULL DEFAULT 0,
+  unit                TEXT    DEFAULT 'piece',
+  min_quantity        REAL    DEFAULT 0,
+  buy_price           REAL    DEFAULT 0,
+  sell_price          REAL    DEFAULT 0,
+  supplier            TEXT,
+  notes               TEXT,
+  track_for_procedures INTEGER DEFAULT 1,
+  version             INTEGER NOT NULL DEFAULT 1,
+  created_at          TEXT    DEFAULT (now()),
+  updated_at          TEXT    DEFAULT (now()),
+  _deleted            INTEGER DEFAULT 0,
+  synced_at           TEXT
+);
+
+CREATE TABLE IF NOT EXISTS inventory_transactions (
+  id              TEXT    PRIMARY KEY,
+  inventory_id    TEXT    NOT NULL,
+  type            TEXT    NOT NULL,
+  quantity        REAL    NOT NULL,
+  reference_type  TEXT,
+  reference_id    TEXT,
+  notes           TEXT,
+  created_at      TEXT    DEFAULT (now()),
+  version         INTEGER NOT NULL DEFAULT 1,
+  _deleted        INTEGER DEFAULT 0,
+  synced_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS roles (
+  id          TEXT    PRIMARY KEY,
+  name        TEXT    NOT NULL,
+  permissions TEXT    NOT NULL DEFAULT '{}',
+  is_system   INTEGER DEFAULT 0,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT    DEFAULT (now()),
+  updated_at  TEXT    DEFAULT (now()),
+  _deleted    INTEGER DEFAULT 0,
+  synced_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS staff (
+  id          TEXT    PRIMARY KEY,
+  full_name   TEXT    NOT NULL,
+  username    TEXT,
+  password    TEXT,
+  pin         TEXT,
+  role_id     TEXT,
+  role        TEXT,
+  phone       TEXT,
+  email       TEXT,
+  is_active   INTEGER DEFAULT 1,
+  last_login  TEXT,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  TEXT    DEFAULT (now()),
+  updated_at  TEXT    DEFAULT (now()),
+  _deleted    INTEGER DEFAULT 0,
+  synced_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT,
+  version    INTEGER NOT NULL DEFAULT 1,
+  _deleted   INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (now()),
+  updated_at TEXT DEFAULT (now()),
+  synced_at  TEXT
+);
+`;
+
+const CLINIC_SCHEMA_STATEMENTS = CLINIC_SCHEMA_SQL
+  .split(';')
+  .map(s => s.trim())
+  .filter(s => s.length > 0)
+  .map(s => s + ';');
+
+const ensureClinicTables = async (client) => {
+  for (const sql of CLINIC_SCHEMA_STATEMENTS) {
+    try {
+      await client.query(sql);
+    } catch (err) {
+      console.error(`Schema init warning: ${err.message}`);
+    }
+  }
+};
+ensureClinicTables(pool);
+
 // ── Client IP + geo helper ─────────────────────────────────────────────────
 // Simple in-memory IP geo cache (1 hour TTL)
 const geoCache = new Map();
@@ -517,11 +788,8 @@ app.delete("/admin/licenses/:key/devices", adminAuth, async (req, res) => {
 });
 
 // ── Seed a customer's Supabase project ────────────────────────────────────────
-// Call once per new sync customer after creating their Supabase project.
-// ── Init + Seed a customer's Supabase project ─────────────────────────────────
-// Call once per new sync customer after creating their Supabase project.
-// Creates all tables, indexes, and seeds default roles + admin staff.
-// Safe to call again — uses IF NOT EXISTS + ON CONFLICT DO NOTHING.
+// Creates all clinic tables, seeds default roles + admin staff.
+// Safe to call again — uses IF NOT EXISTS + Prefer: resolution=merge-duplicates.
 app.post("/admin/seed-supabase/:key", adminAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -544,80 +812,116 @@ app.post("/admin/seed-supabase/:key", adminAuth, async (req, res) => {
       Prefer: "resolution=merge-duplicates,return=minimal",
     };
 
-    const ADMIN_ROLE_ID = "role-0001-0000-0000-000000000001";
-    const CASHIER_ROLE_ID = "role-0002-0000-0000-000000000002";
-    const ADMIN_STAFF_ID = "staff-0001-0000-0000-000000000001";
+    // ── Create clinic tables via direct Supabase DB connection ─────────────
+    const projectRef = lic.supabase_url.match(/https?:\/\/([^.]+)\.supabase\.co/)?.[1];
+    let tablesCreated = false;
+    if (projectRef) {
+      try {
+        const supabasePool = new Pool({
+          host: `db.${projectRef}.supabase.co`,
+          port: 6543,
+          database: "postgres",
+          user: "postgres",
+          password: process.env.SUPABASE_DB_PASS ?? lic.supabase_key,
+          ssl: { rejectUnauthorized: false },
+          connectionTimeoutMillis: 10000,
+        });
+        await ensureClinicTables(supabasePool);
+        await supabasePool.end();
+        tablesCreated = true;
+      } catch (dbErr) {
+        console.warn("Direct DB connection failed, trying Management API...");
+      }
+    }
 
-    const ADMIN_PERMISSIONS = {
-      "products.view": true,
-      "products.add": true,
-      "products.edit": true,
-      "products.delete": true,
-      "orders.view": true,
-      "orders.add": true,
-      "orders.edit": true,
-      "orders.delete": true,
-      "customers.view": true,
-      "customers.add": true,
-      "customers.edit": true,
-      "customers.delete": true,
-      "dues.view": true,
-      "dues.add": true,
-      "dues.edit": true,
-      "dues.delete": true,
-      "reports.view": true,
-      "settings.view": true,
-      "settings.edit": true,
-      "staff.view": true,
-      "staff.add": true,
-      "staff.edit": true,
-      "staff.delete": true,
+    // Fallback: try Supabase Management API
+    if (!tablesCreated && projectRef) {
+      try {
+        const sqlPayload = CLINIC_SCHEMA_STATEMENTS.map(s => ({ query: s }));
+        for (const stmt of sqlPayload) {
+          await fetch(
+            `https://api.supabase.com/v1/projects/${projectRef}/database/query`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${lic.supabase_key}`,
+              },
+              body: JSON.stringify(stmt),
+            },
+          );
+        }
+        tablesCreated = true;
+      } catch (mgmtErr) {
+        console.warn(
+          "Could not auto-create tables. Run the CLINIC_SCHEMA_SQL manually in Supabase SQL editor.",
+        );
+      }
+    }
+
+    // ── Build clinic permissions ───────────────────────────────────────────
+    const ALL_PERMISSIONS = {
+      patients: ["view", "add", "edit", "delete"],
+      visits: ["view", "add", "edit", "delete"],
+      appointments: ["view", "add", "edit", "delete"],
+      billing: ["view", "add", "edit", "delete"],
+      prescriptions: ["view", "add", "edit", "delete"],
+      lab_results: ["view", "add", "edit", "delete"],
+      referrals: ["view", "add", "edit", "delete"],
+      inventory: ["view", "add", "edit", "delete"],
+      procedures: ["view", "add", "edit", "delete"],
+      reports: ["view"],
+      settings: ["view", "edit"],
+      staff: ["view", "add", "edit", "delete"],
     };
 
-    const CASHIER_PERMISSIONS = {
-      "products.view": true,
-      "products.add": false,
-      "products.edit": false,
-      "products.delete": false,
-      "orders.view": true,
-      "orders.add": true,
-      "orders.edit": false,
-      "orders.delete": false,
-      "customers.view": true,
-      "customers.add": true,
-      "customers.edit": false,
-      "customers.delete": false,
-      "dues.view": true,
-      "dues.add": false,
-      "dues.edit": false,
-      "dues.delete": false,
-      "reports.view": false,
-      "settings.view": false,
-      "settings.edit": false,
-      "staff.view": false,
-      "staff.add": false,
-      "staff.edit": false,
-      "staff.delete": false,
+    const buildPermissions = (defaultValue) => {
+      const out = {};
+      for (const [mod, actions] of Object.entries(ALL_PERMISSIONS)) {
+        for (const action of actions) {
+          out[`${mod}.${action}`] = defaultValue;
+        }
+      }
+      return out;
+    };
+
+    const ADMIN_ROLE_ID = "role-0001-0000-0000-000000000001";
+    const DOCTOR_ROLE_ID = "role-0002-0000-0000-000000000002";
+    const RECEPTIONIST_ROLE_ID = "role-0003-0000-0000-000000000003";
+    const ADMIN_STAFF_ID = "staff-0001-0000-0000-000000000001";
+
+    const ADMIN_PERMISSIONS = buildPermissions(true);
+
+    const DEFAULT_PERMISSIONS = buildPermissions(false);
+
+    const DOCTOR_PERMISSIONS = {
+      ...DEFAULT_PERMISSIONS,
+      "patients.view": true, "patients.add": true, "patients.edit": true,
+      "visits.view": true, "visits.add": true, "visits.edit": true,
+      "appointments.view": true, "appointments.add": true,
+      "billing.view": true,
+      "prescriptions.view": true, "prescriptions.add": true, "prescriptions.edit": true,
+      "lab_results.view": true, "lab_results.add": true, "lab_results.edit": true,
+      "referrals.view": true, "referrals.add": true,
+      "procedures.view": true, "procedures.add": true, "procedures.edit": true,
+      "inventory.view": true,
+      "reports.view": true,
+    };
+
+    const RECEPTIONIST_PERMISSIONS = {
+      ...DEFAULT_PERMISSIONS,
+      "patients.view": true, "patients.add": true, "patients.edit": true,
+      "appointments.view": true, "appointments.add": true, "appointments.edit": true,
+      "billing.view": true, "billing.add": true,
     };
 
     const rolesRes = await fetch(`${base}/roles`, {
       method: "POST",
       headers,
       body: JSON.stringify([
-        {
-          id: ADMIN_ROLE_ID,
-          name: "Administrator",
-          is_system: true,
-          version: 1,
-          permissions: ADMIN_PERMISSIONS,
-        },
-        {
-          id: CASHIER_ROLE_ID,
-          name: "Cashier",
-          is_system: false,
-          version: 1,
-          permissions: CASHIER_PERMISSIONS,
-        },
+        { id: ADMIN_ROLE_ID, name: "Administrator", is_system: true, version: 1, permissions: ADMIN_PERMISSIONS },
+        { id: DOCTOR_ROLE_ID, name: "Doctor", is_system: false, version: 1, permissions: DOCTOR_PERMISSIONS },
+        { id: RECEPTIONIST_ROLE_ID, name: "Receptionist", is_system: false, version: 1, permissions: RECEPTIONIST_PERMISSIONS },
       ]),
     });
     if (!rolesRes.ok) {
@@ -646,7 +950,11 @@ app.post("/admin/seed-supabase/:key", adminAuth, async (req, res) => {
       throw new Error(`Staff seed failed: ${JSON.stringify(err)}`);
     }
 
-    res.json({ ok: true, message: "Seeded successfully" });
+    res.json({
+      ok: true,
+      message: "Seeded successfully",
+      tables_created: tablesCreated,
+    });
   } catch (err) {
     console.error("/admin/seed-supabase:", err.message);
     res.status(500).json({ ok: false, error: err.message });
